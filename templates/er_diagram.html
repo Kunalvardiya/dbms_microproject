@@ -1,28 +1,36 @@
 <figure class="panel er-panel">
   <div class="er-scroll" tabindex="0" role="region" aria-label="Scrollable entity relationship diagram">
-    <svg class="er-canvas" viewBox="0 0 960 660" role="img" aria-labelledby="er-title er-description">
+    <svg class="er-canvas" viewBox="0 0 960 795" role="img" aria-labelledby="er-title er-description">
       <title id="er-title">CourseLedger entity–relationship diagram</title>
-      <desc id="er-description">One Student and one Course each link to zero or many Enrollments. Each Enrollment links to zero or one ExamResult through the pair student_id and course_id.</desc>
+      <desc id="er-description">Each Department has zero or many Students. Each Student has one StudentProfile. Student and Course have a many-to-many relationship through Enrollment. Each Enrollment has zero or one ExamResult.</desc>
       <g class="er-connectors">
-        <path d="M190 172 V202 H390 V236 M770 172 V202 H570 V236 M480 372 V454"/>
-        <path d="M182 183 H198 M762 183 H778 M472 386 H488 M472 445 H488"/>
-        <circle cx="390" cy="214" r="5"/>
-        <circle cx="570" cy="214" r="5"/>
-        <path d="M378 236 L390 223 L402 236 M558 236 L570 223 L582 236"/>
-        <circle cx="480" cy="431" r="5"/>
+        <path d="M190 161 V216 M525 161 V185 H285 V216"/>
+        <path d="M182 171 H198 M182 177 H198 M517 171 H533 M517 177 H533 M277 200 H293 M277 206 H293 M178 216 L190 204 L202 216"/>
+        <circle cx="190" cy="196" r="5"/>
+        <path d="M190 352 V378 H390 V410 M770 352 V378 H570 V410 M480 546 V606"/>
+        <path d="M182 361 H198 M182 367 H198 M762 361 H778 M762 367 H778 M472 555 H488 M472 561 H488 M472 596 H488"/>
+        <circle cx="390" cy="387" r="5"/>
+        <circle cx="570" cy="387" r="5"/>
+        <path d="M378 410 L390 397 L402 410 M558 410 L570 397 L582 410"/>
+        <circle cx="480" cy="583" r="5"/>
       </g>
       <g class="er-labels">
-        <text x="168" y="194">1</text><text x="789" y="194">1</text>
-        <text x="340" y="224">0..*</text><text x="590" y="224">0..*</text>
-        <text x="493" y="395">1</text><text x="493" y="442">0..1</text>
-        <text x="222" y="193">enrolls in</text><text x="664" y="193">includes</text>
-        <text x="515" y="415">receives final mark</text>
+        <text x="168" y="177">1</text><text x="143" y="212">0..*</text><text x="209" y="197">1:N</text>
+        <text x="542" y="176">1</text><text x="302" y="208">1</text><text x="363" y="177">1:1 · has a profile</text>
+        <text x="168" y="372">1</text><text x="789" y="372">1</text>
+        <text x="340" y="402">0..*</text><text x="590" y="402">0..*</text>
+        <text x="493" y="561">1</text><text x="493" y="600">0..1</text>
+        <text x="222" y="370">1:N · enrolls in</text><text x="650" y="370">1:N · includes</text>
+        <text x="480" y="392" text-anchor="middle">Student ↔ Course M:N</text>
+        <text x="538" y="582">1:0..1 · receives final mark</text>
       </g>
       {% for name, x, y, width, fields in [
-        ('Student', 35, 36, 310, [('PK','student_id'), ('','name'), ('','email'), ('','dept')]),
-        ('Course', 615, 36, 310, [('PK','course_id'), ('','title'), ('','instructor_name'), ('','duration_weeks')]),
-        ('Enrollment', 305, 236, 350, [('PK · FK','student_id'), ('PK · FK','course_id'), ('','enroll_date'), ('','status')]),
-        ('ExamResult', 305, 454, 350, [('PK','result_id'), ('FK*','student_id'), ('FK*','course_id'), ('','marks')])
+        ('Department', 35, 25, 310, [('PK','dept_code'), ('','department_name')]),
+        ('StudentProfile', 365, 25, 320, [('PK · FK','student_id'), ('','preferred_mode')]),
+        ('Student', 35, 216, 310, [('PK','student_id'), ('','name'), ('','email'), ('FK','dept')]),
+        ('Course', 615, 216, 310, [('PK','course_id'), ('','title'), ('','instructor_name'), ('','duration_weeks')]),
+        ('Enrollment', 305, 410, 350, [('PK · FK','student_id'), ('PK · FK','course_id'), ('','enroll_date'), ('','status')]),
+        ('ExamResult', 305, 606, 350, [('PK','result_id'), ('FK*','student_id'), ('FK*','course_id'), ('','marks')])
       ] %}
       <g transform="translate({{ x }},{{ y }})">
         <rect class="er-card" width="{{ width }}" height="136" rx="11"/>
@@ -34,7 +42,7 @@
         {% endfor %}
       </g>
       {% endfor %}
-      <text class="er-labels" x="480" y="626" text-anchor="middle">* The two ExamResult foreign-key columns reference Enrollment as one pair.</text>
+      <text class="er-labels" x="480" y="774" text-anchor="middle">* The two ExamResult foreign-key columns reference Enrollment as one pair.</text>
     </svg>
   </div>
   <figcaption class="er-legend">
@@ -43,7 +51,10 @@
   </figcaption>
 </figure>
 <div class="relationship-notes">
+  <article class="panel"><h2>Department → Student</h2><p><strong>1:N.</strong> Each student belongs to one department. A department can have several students.</p></article>
+  <article class="panel"><h2>Student ↔ StudentProfile</h2><p><strong>1:1.</strong> Each student gets one profile when registered. The profile shares the student’s key.</p></article>
   <article class="panel"><h2>Student → Enrollment</h2><p><strong>1:N.</strong> A student can have many enrollments. Each enrollment belongs to one student.</p></article>
   <article class="panel"><h2>Course → Enrollment</h2><p><strong>1:N.</strong> A course can have many enrollments. Each enrollment belongs to one course.</p></article>
   <article class="panel"><h2>Enrollment → ExamResult</h2><p><strong>1:0..1.</strong> An enrollment may receive one result. The result references both enrollment key columns.</p></article>
+  <article class="panel"><h2>Student ↔ Course</h2><p><strong>M:N.</strong> Enrollment connects students and courses and stores the registration date and status.</p></article>
 </div>

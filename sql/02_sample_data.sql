@@ -1,5 +1,10 @@
 START TRANSACTION;
 
+INSERT INTO Department (dept_code, department_name) VALUES
+    ('CSE', 'Computer Science and Engineering'),
+    ('ISE', 'Information Science and Engineering'),
+    ('ECE', 'Electronics and Communication Engineering');
+
 INSERT INTO Student (student_id, name, email, dept) VALUES
     (101, 'Asha Rao', 'asha.rao@example.com', 'CSE'),
     (102, 'Dev Shah', 'dev.shah@example.com', 'ISE'),

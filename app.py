@@ -1,7 +1,9 @@
 """Flask interface for the four-table e-learning assignment."""
 from datetime import date, datetime
 from decimal import Decimal
+from itertools import groupby
 from pathlib import Path
+import os
 import re
 
 from flask import Flask, g, jsonify, render_template, request
@@ -26,6 +28,7 @@ app.json.sort_keys = False
 TABLES = {
     "Student": "student_id", "Course": "course_id",
     "Enrollment": "student_id, course_id", "ExamResult": "result_id",
+    "Department": "dept_code", "StudentProfile": "student_id",
 }
 WRITES = {
     "student": ("INSERT INTO Student (student_id, name, email, dept) VALUES (%s, %s, %s, %s)",
@@ -65,6 +68,17 @@ WRITE_LABELS = {
 routines_sql = Path(__file__).with_name("sql").joinpath("03_routines.sql").read_text(encoding="utf-8")
 DEFINITIONS = re.findall(r"^-- @(trigger|procedure) (\w+) \| ([^\n]+)\n(.*?)\$\$",
                          routines_sql, flags=re.M | re.S)
+analysis_sql = Path(__file__).with_name("sql").joinpath("05_complex_queries.sql").read_text(encoding="utf-8")
+analysis_matches = re.findall(r"^-- (\d+)\. (.*?) \| ([^\n]+)\n(.*?)(?=^-- \d+\. |\Z)",
+                              analysis_sql, flags=re.M | re.S)
+ANALYSIS = {f"analysis-{number}": (title, description, sql.strip().removesuffix(";"), "")
+            for number, title, description, sql in analysis_matches}
+QUERY_TYPES = {
+    "analysis-2": "Nested · Non-correlated",
+    "analysis-4": "Nested · Correlated",
+    "analysis-6": "Nested · Correlated",
+    "analysis-7": "Window SQL",
+}
 
 
 def db():
@@ -151,7 +165,35 @@ def missing_setting(error):
 @app.get("/")
 def index():
     return render_template("index.html", tables=TABLES, reads=READS, writes=WRITES,
-                           write_labels=WRITE_LABELS, definitions=DEFINITIONS)
+                           write_labels=WRITE_LABELS, definitions=DEFINITIONS, analysis=ANALYSIS,
+                           query_types=QUERY_TYPES)
+
+
+@app.get("/api/mongodb")
+def mongodb_demo():
+    uri = os.environ.get("MONGODB_URI")
+    if not uri:
+        return jsonify(error="Set MONGODB_URI before starting Flask to connect the MongoDB demo."), 503
+    try:
+        from pymongo import MongoClient
+        from pymongo.errors import PyMongoError
+    except ImportError:
+        return jsonify(error="Install requirements-mongodb.txt to use the website's MongoDB demo."), 503
+
+    try:
+        with MongoClient(uri, serverSelectionTimeoutMS=2500, timeoutMS=4000) as client:
+            demo = client.courseledger_mongo
+            students = list(demo.students.find({}, {"_id": 1, "name": 1, "dept": 1}).sort("_id").limit(20))
+            courses = list(demo.courses.aggregate([
+                {"$lookup": {"from": "students", "localField": "_id",
+                             "foreignField": "enrollments.course_id", "as": "matches"}},
+                {"$project": {"title": 1, "enrolled": {"$size": "$matches"}}},
+                {"$sort": {"_id": 1}},
+                {"$limit": 20},
+            ]))
+    except PyMongoError:
+        return jsonify(error="Could not read MongoDB. Check its connection settings."), 503
+    return jsonify(students=students, courses=courses)
 
 
 @app.get("/api/dashboard")
@@ -181,6 +223,7 @@ def dashboard():
 @app.get("/api/options")
 def options():
     return jsonify(
+        departments=rows("SELECT dept_code, department_name FROM Department ORDER BY dept_code"),
         students=rows("SELECT student_id, name FROM Student ORDER BY name, student_id"),
         courses=rows("SELECT course_id, title FROM Course ORDER BY title, course_id"),
         enrollments=rows("""SELECT e.student_id, e.course_id, s.name, c.title, e.status,
@@ -206,9 +249,10 @@ def table(name):
 
 @app.get("/api/queries/<name>")
 def read_query(name):
-    if name not in READS:
+    query = READS.get(name) or ANALYSIS.get(name)
+    if query is None:
         return jsonify(error="Unknown read operation."), 404
-    _, _, sql, parameter = READS[name]
+    _, _, sql, parameter = query
     params = ()
     if parameter:
         try:
@@ -219,17 +263,21 @@ def read_query(name):
     return jsonify(**grid(sql, params))
 
 
-@app.get("/api/schema/<name>")
-def schema(name):
-    if name not in TABLES:
-        return jsonify(error="Unknown table."), 404
-    columns = rows("""
+def schema_columns(name):
+    return rows("""
         SELECT COLUMN_NAME AS name, COLUMN_TYPE AS data_type, IS_NULLABLE AS nullable,
                COLUMN_KEY = 'PRI' AS primary_key
         FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(%s)
         ORDER BY ORDINAL_POSITION
     """, (name,))
+
+
+@app.get("/api/schema/<name>")
+def schema(name):
+    if name not in TABLES:
+        return jsonify(error="Unknown table."), 404
+    columns = schema_columns(name)
     references = rows("""
         SELECT COLUMN_NAME AS name, REFERENCED_TABLE_NAME AS target_table,
                REFERENCED_COLUMN_NAME AS target_column, CONSTRAINT_NAME AS constraint_name
@@ -240,6 +288,50 @@ def schema(name):
     """, (name,))
     ddl = rows(f"SHOW CREATE TABLE {name}")[0]["Create Table"]
     return jsonify(columns=columns, references=references, ddl=ddl)
+
+
+@app.get("/api/constraints/<name>")
+def constraints(name):
+    if name not in TABLES:
+        return jsonify(error="Unknown table."), 404
+    metadata = rows("""
+        SELECT t.CONSTRAINT_NAME AS name, t.CONSTRAINT_TYPE AS kind,
+               k.COLUMN_NAME AS column_name, k.REFERENCED_TABLE_NAME AS target_table,
+               k.REFERENCED_COLUMN_NAME AS target_column, c.CHECK_CLAUSE AS expression,
+               t.ENFORCED AS enforced
+        FROM information_schema.TABLE_CONSTRAINTS AS t
+        LEFT JOIN information_schema.KEY_COLUMN_USAGE AS k
+            USING (CONSTRAINT_SCHEMA, CONSTRAINT_NAME, TABLE_SCHEMA, TABLE_NAME)
+        LEFT JOIN information_schema.CHECK_CONSTRAINTS AS c
+            ON t.CONSTRAINT_TYPE = 'CHECK'
+           AND c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA
+           AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME
+        WHERE t.TABLE_SCHEMA = DATABASE() AND LOWER(t.TABLE_NAME) = LOWER(%s)
+        ORDER BY FIELD(t.CONSTRAINT_TYPE, 'PRIMARY KEY', 'FOREIGN KEY', 'UNIQUE', 'CHECK'),
+                 t.CONSTRAINT_NAME, k.ORDINAL_POSITION
+    """, (name,))
+    results = []
+    for (kind, label), items in groupby(metadata, key=lambda row: (row["kind"], row["name"])):
+        parts = list(items)
+        first = parts[0]
+        fields = ", ".join(part["column_name"] for part in parts if part["column_name"])
+        rule = {
+            "PRIMARY KEY": "Uniquely identifies each row.",
+            "UNIQUE": "Prevents duplicate values for the listed column or column combination.",
+        }.get(kind, "")
+        if kind == "FOREIGN KEY":
+            targets = ", ".join(part["target_column"] for part in parts)
+            rule = f"References {first['target_table']} ({targets})."
+        if kind == "CHECK":
+            rule = first["expression"]
+            if first["enforced"] == "NO":
+                rule += " (not enforced)"
+        results.append({"kind": kind, "name": label, "columns": fields or None, "rule": rule})
+    for column in schema_columns(name):
+        if column["nullable"] == "NO":
+            results.append({"kind": "NOT NULL", "name": None, "columns": column["name"],
+                            "rule": "Requires a value in this column."})
+    return jsonify(constraints=results)
 
 
 @app.post("/api/operations/<name>")
@@ -279,7 +371,10 @@ def operation(name):
             }
             return jsonify(error=messages.get(name, "That record already exists.")), 409
         if error.errno == 1452:
-            message = "Record a matching enrollment before entering marks." if name == "result" else "Select an existing student and course."
+            message = {
+                "result": "Record a matching enrollment before entering marks.",
+                "student": "Select an existing department.",
+            }.get(name, "Select an existing student and course.")
             return jsonify(error=message), 409
         if error.errno == 1451:
             return jsonify(error="An enrollment with recorded marks cannot be removed."), 409

@@ -4,7 +4,7 @@ const $ = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
 const titles = {
   student_id: "Student ID", course_id: "Course ID", result_id: "Result ID",
-  name: "Student", title: "Course", dept: "Department", instructor_name: "Instructor",
+  _id: "ID", name: "Student", title: "Course", dept: "Department", instructor_name: "Instructor",
   duration_weeks: "Weeks", enroll_date: "Enrollment date", status: "Status",
   marks: "Marks", enrolled_students: "Enrollments", average_marks: "Average marks", score_rank: "Rank",
 };
@@ -13,6 +13,7 @@ let recordPage = 1;
 let queryRequest = 0;
 let tableRequest = 0;
 let schemaRequest = 0;
+let constraintsRequest = 0;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -33,6 +34,12 @@ function notice(selector, message, failed = false) {
   node.textContent = message;
   node.className = failed ? "notice error" : "notice";
   node.hidden = !message;
+}
+
+function markDatabaseConnected() {
+  const connection = $("#connection");
+  connection.textContent = "MySQL connected";
+  connection.className = "connection online";
 }
 
 function showTable(selector, {columns, rows}) {
@@ -75,8 +82,7 @@ async function overview() {
       return row;
     });
     $("#course-roster").replaceChildren(...(courses.length ? courses : [element("p", "No courses yet.", "empty")]));
-    connection.textContent = "MySQL connected";
-    connection.className = "connection online";
+    markDatabaseConnected();
     notice("#overview-error", "");
   } catch (error) {
     connection.textContent = "MySQL unavailable";
@@ -98,6 +104,7 @@ function fillSelect(selector, data, value, label, preferred = "") {
 
 async function loadOptions() {
   const data = await api("/api/options");
+  fillSelect("#form-student [name=dept]", data.departments, (d) => d.dept_code, (d) => d.dept_code + " · " + d.department_name);
   fillSelect("#form-enrollment [name=student_id]", data.students, (s) => s.student_id, (s) => s.name + " · " + s.student_id);
   const courseTitle = (c) => c.title + " · " + c.course_id;
   fillSelect("#form-enrollment [name=course_id]", data.courses, (c) => c.course_id, courseTitle);
@@ -195,14 +202,36 @@ async function schema() {
   }
 }
 
+async function constraints() {
+  const current = ++constraintsRequest;
+  const name = $("#constraints-picker").value;
+  const container = $("#constraints-output");
+  container.replaceChildren(element("p", "Loading constraints…", "empty"));
+  try {
+    const data = await api("/api/constraints/" + encodeURIComponent(name));
+    if (current !== constraintsRequest) return;
+    markDatabaseConnected();
+    showTable("#constraints-output", {
+      columns: ["Type", "Name", "Columns", "Rule"],
+      rows: data.constraints.map(({kind, name: label, columns, rule}) => ({
+        Type: element("span", kind, "schema-key"), Name: label, Columns: columns,
+        Rule: kind === "CHECK" ? element("code", rule) : rule,
+      })),
+    });
+  } catch (error) {
+    if (current === constraintsRequest) container.replaceChildren(element("p", error.message, "empty"));
+  }
+}
+
 function pickQuery(name) {
   queryName = name;
   queryRequest += 1;
   const selected = all("[data-query]").find((button) => button.dataset.query === name);
-  const {title, about, sql, parameter, formTarget} = selected.dataset;
+  const {title, about, sql, parameter, formTarget, type} = selected.dataset;
   all("[data-query]").forEach((button) => button.setAttribute("aria-pressed", String(button === selected)));
   $("#query-title").textContent = title;
   $("#query-about").textContent = about;
+  $("#query-type").textContent = type || (sql.startsWith("CALL ") ? "Procedure call" : "Normal SQL");
   $("#query-sql").textContent = sql.replaceAll("%s", "?") + ";";
   $("#query-parameters").hidden = !sql.includes("%s");
   $("#query-write").hidden = !formTarget;
@@ -213,6 +242,20 @@ function pickQuery(name) {
     field.closest("label").hidden = field.disabled;
   });
   $("#query-output").replaceChildren();
+}
+
+async function loadMongo() {
+  const targets = ["#mongo-students", "#mongo-courses"];
+  targets.forEach((selector) => $(selector).replaceChildren(element("p", "Connecting to MongoDB…", "empty")));
+  notice("#mongo-error", "");
+  try {
+    const data = await api("/api/mongodb");
+    showTable("#mongo-students", {columns: ["_id", "name", "dept"], rows: data.students});
+    showTable("#mongo-courses", {columns: ["_id", "title", "enrolled"], rows: data.courses});
+  } catch (error) {
+    notice("#mongo-error", error.message, true);
+    targets.forEach((selector) => $(selector).replaceChildren());
+  }
 }
 
 async function runQuery(event) {
@@ -231,7 +274,7 @@ async function runQuery(event) {
 
 async function navigate() {
   const hash = location.hash.slice(1);
-  const screen = ["overview", "manage", "data", "er", "schema", "sql"].includes(hash) ? hash : "overview";
+  const screen = ["overview", "manage", "data", "er", "schema", "constraints", "sql", "mongo"].includes(hash) ? hash : "overview";
   all(".screen").forEach((section) => { section.hidden = section.id !== screen; });
   all("nav a").forEach((link) => {
     if (link.getAttribute("href") === "#" + screen) link.setAttribute("aria-current", "page");
@@ -241,6 +284,8 @@ async function navigate() {
   if (screen === "overview") overview();
   if (screen === "data") records();
   if (screen === "schema") schema();
+  if (screen === "constraints") constraints();
+  if (screen === "mongo") loadMongo();
   if (screen === "sql") pickQuery(queryName);
   if (screen === "manage" || screen === "sql") {
     try {
@@ -260,6 +305,10 @@ $("#table-picker").addEventListener("change", () => { recordPage = 1; records();
 $("#prev").addEventListener("click", () => { recordPage -= 1; records(); });
 $("#next").addEventListener("click", () => { recordPage += 1; records(); });
 $("#schema-picker").addEventListener("change", schema);
+$("#constraints-picker").addEventListener("change", constraints);
+$("#view-table-constraints").addEventListener("click", () => {
+  $("#constraints-picker").value = $("#schema-picker").value;
+});
 $("#query-form").addEventListener("submit", runQuery);
 window.addEventListener("hashchange", navigate);
 navigate();

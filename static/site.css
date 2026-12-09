@@ -48,6 +48,11 @@ input,select {min-width:0;width:100%;padding:7px 8px;border:1px solid #c7d3e8;bo
 .query-runner label {width:min(320px,100%)} #query-sql {margin-top:0}
 .routines {margin-top:16px}.routines .query {border-top:1px solid var(--line)}.routines p {margin-top:5px}
 .routines .tag {margin-right:7px}.report-list button span {display:inline-block;min-width:49px}
+.analysis-list {border-top:1px solid var(--line);margin-top:3px;padding-top:4px}
+.analysis-list summary {padding:7px 9px;font-weight:700;color:var(--accent)}
+.analysis-list button {display:block;width:100%}
+.analysis-list button small {display:block;margin-left:50px}
+#mongo-error {margin:0 0 14px}
 .er-panel {margin:0}.er-scroll {overflow:auto;padding:8px}.er-canvas {display:block;width:100%;min-width:690px;max-width:960px;margin:auto}
 .er-card {fill:#fff;stroke:#c9c1e3;stroke-width:2}.er-card-header {fill:#eae5fc}
 .er-entity {font-size:17px;font-weight:750;fill:#352575}
@@ -60,6 +65,7 @@ input,select {min-width:0;width:100%;padding:7px 8px;border:1px solid #c7d3e8;bo
 .relationship-notes article {padding:14px}.relationship-notes h2 {margin-bottom:5px}
 .schema-key {display:inline-block;padding:1px 6px;margin:0 4px 0 0;border-radius:4px;background:#eae5fc;color:#48329c;font-size:.74rem;font-weight:750}
 .schema-info {padding:11px 17px;border-top:1px solid var(--line)}
+#constraints-output .schema-key {white-space:nowrap}
 @media(max-width:940px){.top{flex-wrap:wrap;justify-content:space-between}.top nav{order:3;width:100%;margin:0;overflow:auto}}
 @media(max-width:650px){.relationship-notes{grid-template-columns:1fr}}
 @media(max-width:900px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.overview-grid{grid-template-columns:1fr}}

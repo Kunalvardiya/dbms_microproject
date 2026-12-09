@@ -2,11 +2,25 @@
 DROP TRIGGER IF EXISTS BeforeStudentInsert;
 DROP TRIGGER IF EXISTS BeforeStudentUpdate;
 DROP TRIGGER IF EXISTS BeforeEnrollmentInsert;
+DROP TRIGGER IF EXISTS AfterStudentInsertProfile;
+DROP TRIGGER IF EXISTS BeforeStudentProfileDelete;
 DROP PROCEDURE IF EXISTS EnrollStudent;
 DROP PROCEDURE IF EXISTS RecordExamResult;
 DROP PROCEDURE IF EXISTS GetStudentResults;
 
 DELIMITER $$
+
+-- @trigger AfterStudentInsertProfile | Creates a profile in the same statement as the student.
+CREATE TRIGGER AfterStudentInsertProfile
+AFTER INSERT ON Student
+FOR EACH ROW
+INSERT INTO StudentProfile (student_id) VALUES (NEW.student_id)$$
+
+-- @trigger BeforeStudentProfileDelete | Keeps the profile while its student exists. A student deletion cascades to the profile.
+CREATE TRIGGER BeforeStudentProfileDelete
+BEFORE DELETE ON StudentProfile
+FOR EACH ROW
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Delete the parent student to remove a profile.'$$
 
 -- @trigger BeforeStudentInsert | Normalizes the email before a student is added.
 CREATE TRIGGER BeforeStudentInsert
@@ -65,3 +79,9 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+-- Backfill one profile per student already in the database, including the seed data.
+INSERT INTO StudentProfile (student_id)
+SELECT s.student_id FROM Student AS s
+LEFT JOIN StudentProfile AS p USING (student_id)
+WHERE p.student_id IS NULL;

@@ -1,9 +1,24 @@
 -- Run in an empty MySQL 8.0.16+ database.
+CREATE TABLE Department (
+    dept_code VARCHAR(50) PRIMARY KEY,
+    department_name VARCHAR(100) NOT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
 CREATE TABLE Student (
     student_id INT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(254) NOT NULL,
-    dept VARCHAR(50) NOT NULL
+    dept VARCHAR(50) NOT NULL,
+    CONSTRAINT fk_student_department FOREIGN KEY (dept)
+        REFERENCES Department (dept_code)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE StudentProfile (
+    student_id INT PRIMARY KEY,
+    preferred_mode VARCHAR(12) NOT NULL DEFAULT 'Online',
+    CONSTRAINT chk_profile_mode CHECK (preferred_mode IN ('Online', 'Hybrid')),
+    CONSTRAINT fk_profile_student FOREIGN KEY (student_id)
+        REFERENCES Student (student_id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
 CREATE TABLE Course (

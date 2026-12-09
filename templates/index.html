@@ -12,13 +12,13 @@
   <a class="brand" href="#overview"><span aria-hidden="true">CL</span><strong>CourseLedger<small>E-Learning &amp; Exams</small></strong></a>
   <nav aria-label="Workspace">
     <a href="#overview" aria-current="page">Overview</a><a href="#manage">Manage</a><a href="#data">Records</a>
-    <a href="#er">ER Diagram</a><a href="#schema">Schema</a><a href="#sql">SQL Operations</a>
+    <a href="#er">ER Diagram</a><a href="#schema">Schema</a><a href="#constraints">Constraints</a><a href="#sql">SQL Operations</a><a href="#mongo">MongoDB</a>
   </nav>
   <span class="connection" id="connection" role="status">Connecting to MySQL</span>
 </header>
 <main>
   <section class="screen" id="overview">
-    <div class="hero"><div><h1>Student database workspace</h1><p>Explore the four-table design, run SQL operations, and manage student records.</p></div><a class="primary" href="#er">View ER diagram</a></div>
+    <div class="hero"><div><h1>Student database workspace</h1><p>Explore the six-table design, run SQL operations, and manage student records.</p></div><a class="primary" href="#er">View ER diagram</a></div>
     <p id="overview-error" class="notice error" role="alert" hidden></p>
     <div class="metrics">
       {% for key, label, detail in [
@@ -58,7 +58,7 @@
       <label>Status<select name="status"><option>Active</option><option>Completed</option></select></label>
       {% endmacro %}
       <form id="form-student" data-operation="student">
-        <h2>Add a student</h2><div class="fields">{{ number('student_id','Student ID') }}{{ short_text('name','Full name',100) }}{{ short_text('email','Email',254,'email') }}{{ short_text('dept','Department',50) }}</div>
+        <h2>Add a student</h2><div class="fields">{{ number('student_id','Student ID') }}{{ short_text('name','Full name',100) }}{{ short_text('email','Email',254,'email') }}<label>Department<select name="dept" aria-label="Department" required></select></label></div>
         <button class="primary">Save student</button>
       </form>
       <form id="form-course" data-operation="course" hidden>
@@ -96,7 +96,7 @@
     </article>
   </section>
   <section class="screen" id="data" hidden>
-    <div class="heading"><h1>Database records</h1><p>Browse the four tables from the assignment.</p></div>
+    <div class="heading"><h1>Database records</h1><p>Browse all six database tables.</p></div>
     <article class="panel">
       <div class="panel-title controls"><label>Table<select id="table-picker">{% for table in tables %}<option>{{ table }}</option>{% endfor %}</select></label>
         <div class="pager"><button id="prev" class="secondary">Previous</button><span id="page">Page 1</span><button id="next" class="secondary">Next</button></div>
@@ -111,9 +111,20 @@
   <section class="screen" id="schema" hidden>
     <div class="heading"><h1>Table schema</h1><p>Inspect the column types, keys, foreign-key targets, and CREATE TABLE definition from MySQL.</p></div>
     <article class="panel">
-      <div class="panel-title controls"><label>Table<select id="schema-picker">{% for table in tables %}<option>{{ table }}</option>{% endfor %}</select></label></div>
+      <div class="panel-title controls"><label>Table<select id="schema-picker">{% for table in tables %}<option>{{ table }}</option>{% endfor %}</select></label>
+        <a id="view-table-constraints" class="secondary" href="#constraints">View constraints</a>
+      </div>
       <div id="schema-output" aria-live="polite"></div>
       <details class="query" id="schema-definition" hidden><summary>MySQL CREATE TABLE</summary><pre id="schema-ddl"></pre></details>
+    </article>
+  </section>
+  <section class="screen" id="constraints" hidden>
+    <div class="heading"><h1>Database constraints</h1><p>View the rules MySQL applies when records are added or updated.</p></div>
+    <article class="panel">
+      <div class="panel-title controls">
+        <label>Table<select id="constraints-picker">{% for table in tables %}<option{% if table == 'ExamResult' %} selected{% endif %}>{{ table }}</option>{% endfor %}</select></label>
+      </div>
+      <div id="constraints-output" class="table-wrap" aria-live="polite"></div>
     </article>
   </section>
   <section class="screen" id="sql" hidden>
@@ -127,9 +138,16 @@
         {% set statement = writes[name][0] %}
         <button data-query="{{ name }}" data-title="{{ title }}" data-about="{{ about }}" data-sql="{{ statement }}" data-form-target="{{ name }}" aria-pressed="false"><span>{{ statement.split(' ', 1)[0] }}</span>{{ title }}</button>
         {% endfor %}
+        <details id="analysis-queries" class="analysis-list" open>
+          <summary>ABL 2 complex queries</summary>
+          {% for name, (title, about, sql, parameter) in analysis.items() %}
+          {% set query_type = query_types.get(name, 'Normal SQL') %}
+          <button data-query="{{ name }}" data-title="{{ title }}" data-about="{{ about }}" data-sql="{{ sql }}" data-type="{{ query_type }}" aria-pressed="false"><span>{{ '%02d'|format(loop.index) }}</span>{{ title }}<small>{{ query_type }}</small></button>
+          {% endfor %}
+        </details>
       </aside>
       <article class="panel">
-        <div class="panel-title"><div><h2 id="query-title">Student directory</h2><p id="query-about"></p></div></div>
+        <div class="panel-title"><div><h2 id="query-title">Student directory</h2><p id="query-about"></p></div><span id="query-type" class="tag"></span></div>
         <div class="query"><pre id="query-sql"></pre><p id="query-parameters" hidden>Question marks stand for values supplied by the form. The Workbench script includes complete examples with values.</p></div>
         <form class="query-runner" id="query-form">
           <label hidden>Department<input id="query-dept" name="dept" value="CSE" maxlength="50" required></label>
@@ -146,6 +164,25 @@
       {% for kind, name, about, sql in definitions %}
       <details class="query"><summary><span class="tag">{{ kind|capitalize }}</span> <code>{{ name }}</code></summary><p>{{ about }}</p><pre>{{ sql }}</pre></details>
       {% endfor %}
+    </article>
+  </section>
+  <section class="screen" id="mongo" hidden>
+    <div class="heading"><h1>MongoDB document demo</h1><p>Explore student documents with embedded enrollments and course references.</p></div>
+    <p id="mongo-error" class="notice error" role="alert" hidden></p>
+    <div class="overview-grid">
+      <article class="panel">
+        <div class="panel-title"><div><h2>Student documents</h2><p>Basic document lookup and projection.</p></div></div>
+        <div id="mongo-students" class="table-wrap" aria-live="polite"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-title"><div><h2>Course enrollments</h2><p>Aggregation with <code>$lookup</code> across collections.</p></div></div>
+        <div id="mongo-courses" class="table-wrap" aria-live="polite"></div>
+      </article>
+    </div>
+    <article class="panel routines">
+      <div class="panel-title"><div><h2>Run the MongoDB queries</h2><p>From PowerShell in the project directory.</p></div></div>
+      <div class="query"><pre>mongosh "mongodb://127.0.0.1:27017/" --file mongo/01_seed.js
+mongosh "mongodb://127.0.0.1:27017/" --file mongo/02_queries.js</pre></div>
     </article>
   </section>
 </main>

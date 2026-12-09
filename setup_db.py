@@ -8,13 +8,14 @@ from db import connect, database_name
 
 ROUTINES = "03_routines.sql"
 SCRIPTS = ("01_schema.sql", "02_sample_data.sql", ROUTINES)
+UPGRADE = ("06_upgrade_abl2.sql", ROUTINES)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reset", metavar="DATABASE", help="Drop and recreate DB_NAME. Supply its exact name.")
-    mode.add_argument("--upgrade", action="store_true", help="Install the routines and triggers in an existing DB_NAME.")
+    mode.add_argument("--upgrade", action="store_true", help="Extend an existing CourseLedger DB_NAME and preserve its data.")
     args = parser.parse_args()
     try:
         name = database_name()
@@ -37,7 +38,7 @@ def main():
                     cursor.execute(f"SELECT 1 FROM {table} LIMIT 0")
                     cursor.fetchall()
 
-            for filename in (ROUTINES,) if args.upgrade else SCRIPTS:
+            for filename in UPGRADE if args.upgrade else SCRIPTS:
                 path = Path(__file__).with_name("sql") / filename
                 cursor.execute(path.read_text(encoding="utf-8"))
                 while True:
