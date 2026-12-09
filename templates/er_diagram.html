@@ -1,0 +1,49 @@
+<figure class="panel er-panel">
+  <div class="er-scroll" tabindex="0" role="region" aria-label="Scrollable entity relationship diagram">
+    <svg class="er-canvas" viewBox="0 0 960 660" role="img" aria-labelledby="er-title er-description">
+      <title id="er-title">CourseLedger entity–relationship diagram</title>
+      <desc id="er-description">One Student and one Course each link to zero or many Enrollments. Each Enrollment links to zero or one ExamResult through the pair student_id and course_id.</desc>
+      <g class="er-connectors">
+        <path d="M190 172 V202 H390 V236 M770 172 V202 H570 V236 M480 372 V454"/>
+        <path d="M182 183 H198 M762 183 H778 M472 386 H488 M472 445 H488"/>
+        <circle cx="390" cy="214" r="5"/>
+        <circle cx="570" cy="214" r="5"/>
+        <path d="M378 236 L390 223 L402 236 M558 236 L570 223 L582 236"/>
+        <circle cx="480" cy="431" r="5"/>
+      </g>
+      <g class="er-labels">
+        <text x="168" y="194">1</text><text x="789" y="194">1</text>
+        <text x="340" y="224">0..*</text><text x="590" y="224">0..*</text>
+        <text x="493" y="395">1</text><text x="493" y="442">0..1</text>
+        <text x="222" y="193">enrolls in</text><text x="664" y="193">includes</text>
+        <text x="515" y="415">receives final mark</text>
+      </g>
+      {% for name, x, y, width, fields in [
+        ('Student', 35, 36, 310, [('PK','student_id'), ('','name'), ('','email'), ('','dept')]),
+        ('Course', 615, 36, 310, [('PK','course_id'), ('','title'), ('','instructor_name'), ('','duration_weeks')]),
+        ('Enrollment', 305, 236, 350, [('PK · FK','student_id'), ('PK · FK','course_id'), ('','enroll_date'), ('','status')]),
+        ('ExamResult', 305, 454, 350, [('PK','result_id'), ('FK*','student_id'), ('FK*','course_id'), ('','marks')])
+      ] %}
+      <g transform="translate({{ x }},{{ y }})">
+        <rect class="er-card" width="{{ width }}" height="136" rx="11"/>
+        <path class="er-card-header" d="M0 11 Q0 0 11 0 H{{ width-11 }} Q{{ width }} 0 {{ width }} 11 V35 H0 Z"/>
+        <text class="er-entity" x="15" y="24">{{ name }}</text>
+        {% for key, column in fields %}
+        {% if key %}<text class="er-key" x="15" y="{{ 55 + loop.index0 * 23 }}">{{ key }}</text>{% endif %}
+        <text class="er-column" x="98" y="{{ 55 + loop.index0 * 23 }}">{{ column }}</text>
+        {% endfor %}
+      </g>
+      {% endfor %}
+      <text class="er-labels" x="480" y="626" text-anchor="middle">* The two ExamResult foreign-key columns reference Enrollment as one pair.</text>
+    </svg>
+  </div>
+  <figcaption class="er-legend">
+    <span><strong>PK</strong> Primary key</span><span><strong>FK</strong> Foreign key</span>
+    <span><strong>1</strong> Exactly one</span><span><strong>0..*</strong> Zero or many</span><span><strong>0..1</strong> Zero or one</span>
+  </figcaption>
+</figure>
+<div class="relationship-notes">
+  <article class="panel"><h2>Student → Enrollment</h2><p><strong>1:N.</strong> A student can have many enrollments. Each enrollment belongs to one student.</p></article>
+  <article class="panel"><h2>Course → Enrollment</h2><p><strong>1:N.</strong> A course can have many enrollments. Each enrollment belongs to one course.</p></article>
+  <article class="panel"><h2>Enrollment → ExamResult</h2><p><strong>1:0..1.</strong> An enrollment may receive one result. The result references both enrollment key columns.</p></article>
+</div>

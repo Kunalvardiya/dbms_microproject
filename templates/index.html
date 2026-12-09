@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CourseLedger · E-Learning &amp; Exams</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
+  <script src="{{ url_for('static', filename='site.js') }}" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#overview"><span aria-hidden="true">CL</span><strong>CourseLedger<small>E-Learning &amp; Exams</small></strong></a>
+  <nav aria-label="Workspace">
+    <a href="#overview" aria-current="page">Overview</a><a href="#manage">Manage</a><a href="#data">Records</a>
+    <a href="#er">ER Diagram</a><a href="#schema">Schema</a><a href="#sql">SQL Operations</a>
+  </nav>
+  <span class="connection" id="connection" role="status">Connecting to MySQL</span>
+</header>
+<main>
+  <section class="screen" id="overview">
+    <div class="hero"><div><h1>Student database workspace</h1><p>Explore the four-table design, run SQL operations, and manage student records.</p></div><a class="primary" href="#er">View ER diagram</a></div>
+    <p id="overview-error" class="notice error" role="alert" hidden></p>
+    <div class="metrics">
+      {% for key, label, detail in [
+        ('students', 'Students', 'Registered learners'), ('courses', 'Courses', 'In the catalogue'),
+        ('enrollments', 'Enrollments', 'Across all courses'), ('graded', 'Graded results', 'Final marks recorded'),
+        ('awaiting_marks', 'Awaiting marks', 'Enrollments without a result')
+      ] %}
+      <article><span>{{ label }}</span><strong id="metric-{{ key }}">—</strong><small>{{ detail }}</small></article>
+      {% endfor %}
+    </div>
+    <div class="overview-grid">
+      <article class="panel">
+        <div class="panel-title"><div><h2>Course enrollment</h2><p>Includes courses with no students enrolled.</p></div><a class="secondary" href="#sql" data-open-query="roster">Open roster</a></div>
+        <div id="course-roster" class="course-list"><p class="empty">Loading courses…</p></div>
+      </article>
+      <article class="panel">
+        <div class="panel-title"><div><h2>Recorded exam marks</h2><p>Latest six records by result ID.</p></div></div>
+        <div id="recent-results" class="table-wrap"><p class="empty">Loading results…</p></div>
+      </article>
+    </div>
+  </section>
+  <section class="screen" id="manage" hidden>
+    <div class="heading"><h1>Manage records</h1><p>Add courses and students, enroll learners, and record final marks.</p></div>
+    <div class="tabs" aria-label="Record operations">
+      {% for id, title in [('student','Add student'),('course','Add course'),('enrollment','Enroll student'),('result','Record marks'),('status','Update enrollment'),('remove','Remove enrollment')] %}
+      <button type="button" data-form="{{ id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ title }}</button>
+      {% endfor %}
+    </div>
+    <article class="panel form-panel">
+      {% macro number(id, label, maximum=2147483647, minimum=1, step=1) %}
+      <label>{{ label }}<input name="{{ id }}" type="number" min="{{ minimum }}" max="{{ maximum }}" step="{{ step }}" required></label>
+      {% endmacro %}
+      {% macro short_text(id, label, maximum, type='text') %}
+      <label>{{ label }}<input name="{{ id }}" type="{{ type }}" maxlength="{{ maximum }}" required></label>
+      {% endmacro %}
+      {% macro status() %}
+      <label>Status<select name="status"><option>Active</option><option>Completed</option></select></label>
+      {% endmacro %}
+      <form id="form-student" data-operation="student">
+        <h2>Add a student</h2><div class="fields">{{ number('student_id','Student ID') }}{{ short_text('name','Full name',100) }}{{ short_text('email','Email',254,'email') }}{{ short_text('dept','Department',50) }}</div>
+        <button class="primary">Save student</button>
+      </form>
+      <form id="form-course" data-operation="course" hidden>
+        <h2>Add a course</h2><div class="fields">{{ number('course_id','Course ID') }}{{ short_text('title','Course title',120) }}{{ short_text('instructor_name','Instructor',100) }}{{ number('duration_weeks','Duration in weeks') }}</div>
+        <button class="primary">Save course</button>
+      </form>
+      <form id="form-enrollment" data-operation="enrollment" hidden>
+        <h2>Enroll a student</h2>
+        <div class="fields">
+          <label>Student<select name="student_id" aria-label="Student" required></select></label>
+          <label>Course<select name="course_id" aria-label="Course" required></select></label>
+          <label>Enrollment date<input name="enroll_date" type="date" required></label>{{ status() }}
+        </div>
+        <button class="primary">Save enrollment</button>
+      </form>
+      <form id="form-result" data-operation="result" hidden>
+        <h2>Record final marks</h2><p>Choose an enrollment that is still awaiting a result.</p>
+        <div class="fields">
+          <label class="span-two">Enrollment<select name="pair" aria-label="Enrollment" required></select></label>
+          {{ number('result_id','Result ID') }}{{ number('marks','Marks out of 100',100,0,'.01') }}
+        </div>
+        <button class="primary">Save marks</button>
+      </form>
+      <form id="form-status" data-operation="status" hidden>
+        <h2>Update enrollment status</h2>
+        <div class="fields"><label>Enrollment<select name="pair" aria-label="Enrollment" required></select></label>{{ status() }}</div>
+        <button class="primary">Save status</button>
+      </form>
+      <form id="form-remove" data-operation="remove" hidden>
+        <h2>Remove an ungraded enrollment</h2><p>Choose the registration to delete.</p>
+        <div class="fields"><label class="span-two">Enrollment<select name="pair" aria-label="Enrollment" required></select></label></div>
+        <button class="danger">Remove enrollment</button>
+      </form>
+      <p id="form-message" class="notice" role="status" hidden></p>
+    </article>
+  </section>
+  <section class="screen" id="data" hidden>
+    <div class="heading"><h1>Database records</h1><p>Browse the four tables from the assignment.</p></div>
+    <article class="panel">
+      <div class="panel-title controls"><label>Table<select id="table-picker">{% for table in tables %}<option>{{ table }}</option>{% endfor %}</select></label>
+        <div class="pager"><button id="prev" class="secondary">Previous</button><span id="page">Page 1</span><button id="next" class="secondary">Next</button></div>
+      </div>
+      <div id="record-table" class="table-wrap" aria-live="polite"></div>
+    </article>
+  </section>
+  <section class="screen" id="er" hidden>
+    <div class="heading"><h1>Entity–relationship diagram</h1><p>Follow the connectors to see how students, courses, enrollments, and marks are linked.</p></div>
+    {% include 'er_diagram.html' %}
+  </section>
+  <section class="screen" id="schema" hidden>
+    <div class="heading"><h1>Table schema</h1><p>Inspect the column types, keys, foreign-key targets, and CREATE TABLE definition from MySQL.</p></div>
+    <article class="panel">
+      <div class="panel-title controls"><label>Table<select id="schema-picker">{% for table in tables %}<option>{{ table }}</option>{% endfor %}</select></label></div>
+      <div id="schema-output" aria-live="polite"></div>
+      <details class="query" id="schema-definition" hidden><summary>MySQL CREATE TABLE</summary><pre id="schema-ddl"></pre></details>
+    </article>
+  </section>
+  <section class="screen" id="sql" hidden>
+    <div class="heading"><h1>SQL operations</h1><p>Practice SELECT, INSERT, UPDATE, DELETE, and CALL against the student database.</p></div>
+    <div class="reports-grid">
+      <aside class="panel report-list" aria-label="Database operations">
+        {% for name, (title, about, sql, parameter) in reads.items() %}
+        <button data-query="{{ name }}" data-title="{{ title }}" data-about="{{ about }}" data-sql="{{ sql }}" data-parameter="{{ parameter }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"><span>{{ sql.split(' ', 1)[0] }}</span>{{ title }}</button>
+        {% endfor %}
+        {% for name, (title, about) in write_labels.items() %}
+        {% set statement = writes[name][0] %}
+        <button data-query="{{ name }}" data-title="{{ title }}" data-about="{{ about }}" data-sql="{{ statement }}" data-form-target="{{ name }}" aria-pressed="false"><span>{{ statement.split(' ', 1)[0] }}</span>{{ title }}</button>
+        {% endfor %}
+      </aside>
+      <article class="panel">
+        <div class="panel-title"><div><h2 id="query-title">Student directory</h2><p id="query-about"></p></div></div>
+        <div class="query"><pre id="query-sql"></pre><p id="query-parameters" hidden>Question marks stand for values supplied by the form. The Workbench script includes complete examples with values.</p></div>
+        <form class="query-runner" id="query-form">
+          <label hidden>Department<input id="query-dept" name="dept" value="CSE" maxlength="50" required></label>
+          <label hidden>Course<select id="query-course" name="course_id" aria-label="Course" required></select></label>
+          <label hidden>Student<select id="query-student" name="student_id" aria-label="Student" required></select></label>
+          <button class="primary">Run query</button>
+        </form>
+        <div class="query" id="query-write" hidden><a class="primary" id="open-operation" href="#manage" data-open-form="">Open form</a></div>
+        <div class="table-wrap" id="query-output" aria-live="polite"></div>
+      </article>
+    </div>
+    <article class="panel routines">
+      <div class="panel-title"><div><h2>Triggers and procedures</h2><p>Expand a definition to see the SQL installed by the setup script.</p></div></div>
+      {% for kind, name, about, sql in definitions %}
+      <details class="query"><summary><span class="tag">{{ kind|capitalize }}</span> <code>{{ name }}</code></summary><p>{{ about }}</p><pre>{{ sql }}</pre></details>
+      {% endfor %}
+    </article>
+  </section>
+</main>
+</body>
+</html>
